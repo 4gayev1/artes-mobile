@@ -1,0 +1,44 @@
+{
+  "name": "artes-mobile",
+  "version": "1.0.0",
+  "description": "The simplest way to automate Android, iOS and API tests using Cucumber-style steps and Appium.",
+  "main": "index.js",
+  "scripts": {
+    "test": "node ./executer.js",
+    "createProject": "node ./src/helper/executers/projectCreator.js"
+  },
+  "bin": {
+    "artes-mobile": "./executer.js"
+  },
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "@cucumber/cucumber": "^11.3.0",
+    "@faker-js/faker": "9.8.0",
+    "ajv": "8.17.1",
+    "allure-commandline": "2.36.0",
+    "allure-cucumberjs": "3.4.5",
+    "allure-js-commons": "3.4.5",
+    "appium": "^3.0.0",
+    "archiver": "^7.0.1",
+    "dayjs": "1.11.13",
+    "pixelmatch": "^5.3.0",
+    "playwright": "^1.58.2",
+    "pngjs": "^7.0.0",
+    "sharp": "^0.34.5",
+    "undici": "^7.0.0",
+    "webdriverio": "^9.0.0"
+  },
+  "keywords": [
+    "kdt",
+    "automation",
+    "appium",
+    "cucumber",
+    "mobile testing",
+    "android",
+    "ios",
+    "API testing"
+  ]
+}
