@@ -13,6 +13,14 @@
   "engines": {
     "node": ">=20.19.0"
   },
+    "repository": {
+    "type": "git",
+    "url": "https://github.com/4gayev1/artes-mobile"
+  },
+    "bugs": {
+    "url": "https://github.com/4gayev1/artes-mobile/issues"
+  },
+  "homepage": "https://github.com/4gayev1/artes-mobile/blob/main/README.md",
   "license": "ISC",
   "dependencies": {
     "@cucumber/cucumber": "^11.3.0",
