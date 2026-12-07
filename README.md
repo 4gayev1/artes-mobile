@@ -2,6 +2,7 @@
   <img alt="artesLogo" src="https://github.com/user-attachments/assets/8850243d-3898-4334-b817-22323bb912bf" width="280">
 </p>
 
+<h1 align="center">Artes Mobile</h1>
 
 Artes Mobile is the mobile version of [Artes](https://github.com/4gayev1/Artes). It runs
 [predefined Cucumber steps](./docs/stepDefinitions.md) on **Android** and **iOS** with Appium, and runs
