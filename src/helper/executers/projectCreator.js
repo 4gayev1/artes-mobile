@@ -202,7 +202,7 @@ function createProject(createYes, noDeps) {
                   }
                   """
              Then User expects that response should have 201 status code
-              And User expects that response has "body" field with "Wi-Fi" value
+              And User expects that response has "body" field with "ALMA" value
 `;
 
   // POMs/android/*.json is used when os = android, POMs/ios/*.json when os = ios.
