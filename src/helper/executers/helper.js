@@ -14,6 +14,7 @@ function showHelp() {
 
         Commands:
             artes-mobile devices      List connected devices, emulators and simulators
+            artes-mobile devices --profiles   Every device that can be used with --device (created on first use)
             artes-mobile doctor       Check that Android / iOS / Appium tooling is ready
             artes-mobile apps         Show the app open on the device (and the installed apps) for the "app" setting
 
@@ -43,6 +44,14 @@ function showReportingHelp() {
                 Usage: artes-mobile -r --noVideo
 
             --deviceLogs              Attach logcat (Android) / syslog (iOS) to the report
+                Usage: artes-mobile -r --deviceLogs
+
+            -rwt, --reportWithTrace   Attach the trace of every reported scenario to the report
+                                      (steps, screenshots, Appium commands, API calls, element tree)
+                Usage: artes-mobile -rwt
+
+            --trace                   Keep the trace of every scenario in ./traces (one HTML file each)
+                Usage: artes-mobile --trace
                 Usage: artes-mobile -r --deviceLogs
 
             --singleFileReport        Generate single file Allure report
@@ -149,7 +158,11 @@ function showMobileHelp() {
             --appiumURL        Use this Appium server (default: http://127.0.0.1:4723, started automatically when local)
                 Usage: artes-mobile --appiumURL http://192.168.1.10:4723
 
-            --reuseSession     Keep one Appium session per worker and only restart the app between scenarios (faster)
+            --newSession       A new Appium session for every scenario (slower). Default: one session per
+                               worker, the app is reset between scenarios
+            --appReset         Between scenarios: clear (default, app data cleared = fresh state),
+                               restart (only restart the app) or none
+                Usage: artes-mobile --appReset restart
             --keepDevices      Keep the emulators / simulators open after the run
             --closeDevices     Which emulators / simulators to close after the run: started (default), all, none
             --elementTimeout   Seconds to wait for an element before failing (default: 15)

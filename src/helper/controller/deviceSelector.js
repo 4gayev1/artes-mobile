@@ -8,6 +8,17 @@ const {
   versionMatches,
   describe,
 } = require("./deviceDiscovery");
+const { run, listAndroidDevices } = require("./deviceDiscovery");
+const { findAndroidProfile, findIosProfile, createAvd, createSimulator } = require("./virtualDevices");
+
+// "Pixel 8", "pixel_8" and "Pixel_8_API_37" all compare alike
+const loose = (s) => String(s || "").toLowerCase().replace(/[\s_()-]+/g, "");
+
+/** Boots the AVD, or returns it when it is already running. */
+async function bootOrReuse(avdName, { headless }) {
+  const running = (await listAndroidDevices()).find((d) => norm(d.avd) === norm(avdName));
+  return running || bootAvd(avdName, { headless });
+}
 
 const isMac = process.platform === "darwin";
 const norm = (s) => String(s || "").trim().toLowerCase();
@@ -30,9 +41,13 @@ function matchDevices(devices, request) {
   const exactName = devices.filter((d) => [d.name, d.model, d.avd].map(norm).includes(r));
   if (exactName.length) return exactName;
 
-  return devices.filter((d) =>
-    [d.id, d.name, d.model, d.avd].some((v) => norm(v).includes(r)),
+  // "Pixel 8" = the AVD "Pixel_8_API_37" (created from the profile), not "Pixel_8a_API_37"
+  const close = devices.filter((d) =>
+    [d.name, d.model, d.avd].some((v) => loose(r) && (loose(v) === loose(r) || loose(v).startsWith(`${loose(r)}api`))),
   );
+  if (close.length) return close;
+
+  return devices.filter((d) => [d.id, d.name, d.model, d.avd].some((v) => norm(v).includes(r)));
 }
 
 const osName = (platform) => (platform === "ios" ? "iOS" : "Android");
@@ -78,17 +93,41 @@ async function promptForDevices(devices, { multiple = true } = {}) {
   }
 }
 
-/** Starts the emulator / simulator with this exact name (or UDID). */
-async function tryBoot(request, { platform, headless }) {
+/**
+ * Starts the emulator / simulator with this name (or UDID). When none exists but the name is a
+ * device profile from docs/devices.md ("Pixel 8", "iPhone 15"), it is created first.
+ */
+async function tryBoot(request, { platform, osVersion, headless }) {
   if (!platform || platform === "android") {
     const avd = (await listAvdDetails()).find((a) => norm(a.name) === norm(request));
-    if (avd) return bootAvd(avd.name, { headless });
+    if (avd) return bootOrReuse(avd.name, { headless });
+
+    const profile = findAndroidProfile(request);
+    if (profile) {
+      // an emulator of this profile that exists already ("Medium_Phone_API_37.0" from Android Studio)
+      const existing = (await listAvdDetails())
+        .filter((a) => [profile.name, profile.id].some((n) => loose(a.name).startsWith(`${loose(n)}api`)))
+        .filter((a) => versionMatches(osVersion, a.osVersion, a.api))
+        .sort((a, b) => (b.api || 0) - (a.api || 0))[0];
+      if (existing) return bootOrReuse(existing.name, { headless });
+
+      const name = createAvd({ profile, osVersion, versionMatches });
+      return bootOrReuse(name, { headless });
+    }
   }
 
   if (isMac && (!platform || platform === "ios")) {
-    const sims = await listIosSimulators({ onlyBooted: false });
+    const sims = (await listIosSimulators({ onlyBooted: false })).filter((s) =>
+      versionMatches(osVersion, s.osVersion),
+    );
     const sim = sims.find((s) => norm(s.name) === norm(request) || norm(s.id) === norm(request));
     if (sim) return bootSimulator(sim.id, { headless });
+
+    const profile = findIosProfile(request);
+    if (profile) {
+      const udid = await createSimulator({ profile, osVersion, run, versionMatches });
+      return bootSimulator(udid, { headless });
+    }
   }
 
   return null;
@@ -108,9 +147,10 @@ const compareVersions = (a, b) => {
  * Nothing suitable is connected: start an emulator (Android) or simulator (iOS) of the
  * chosen OS. With osVersion the matching one is started, without it the newest one.
  */
-async function bootVirtualDevice({ platform, osVersion, headless, exclude = [] }) {
+async function bootVirtualDevice({ platform, osVersion, headless, exclude = [], profile }) {
   const platforms = platform ? [platform] : ["android", ...(isMac ? ["ios"] : [])];
   const available = [];
+  let createError;
 
   for (const p of platforms) {
     if (p === "android") {
@@ -122,10 +162,24 @@ async function bootVirtualDevice({ platform, osVersion, headless, exclude = [] }
       if (avds.length > 0) {
         const avd = avds[0];
         console.log(
-          `No ${osVersion ? `Android ${osVersion} ` : "Android "}device is connected. ` +
+          `📱 No ${osVersion ? `Android ${osVersion} ` : "Android "}device is connected. ` +
             `Starting emulator "${avd.name}" (Android ${avd.osVersion || "?"})...`,
         );
         return bootAvd(avd.name, { headless });
+      }
+
+      // no emulator to start: create one (new machine, or an OS version without an emulator yet)
+      try {
+        const base = findAndroidProfile(profile || "medium_phone") || findAndroidProfile("medium_phone");
+        const running = (await listAndroidDevices()).map((d) => d.avd);
+        for (let copy = 1; copy <= 8; copy++) {
+          const name = createAvd({ profile: base, osVersion, versionMatches, copy });
+          if (exclude.some((x) => norm(x) === norm(name)) || running.some((r) => norm(r) === norm(name))) continue;
+          console.log(`📱 No ${osVersion ? `Android ${osVersion} ` : "Android "}emulator to start. Starting "${name}"...`);
+          return bootAvd(name, { headless });
+        }
+      } catch (err) {
+        createError = err;
       }
 
       available.push(
@@ -151,7 +205,7 @@ async function bootVirtualDevice({ platform, osVersion, headless, exclude = [] }
       if (sims.length > 0) {
         const sim = sims[0];
         console.log(
-          `No ${osVersion ? `iOS ${osVersion} ` : "iOS "}device is connected. ` +
+          `📱 No ${osVersion ? `iOS ${osVersion} ` : "iOS "}device is connected. ` +
             `Starting simulator "${sim.name}" (iOS ${sim.osVersion})...`,
         );
         return bootSimulator(sim.id, { headless });
@@ -176,6 +230,8 @@ async function bootVirtualDevice({ platform, osVersion, headless, exclude = [] }
         `  sdkmanager "system-images;android-<API>;google_apis;x86_64"\n` +
         `  avdmanager create avd -n Pixel_API_<API> -k "system-images;android-<API>;google_apis;x86_64" -d pixel_7`
       : `\nAdd a simulator runtime in Xcode > Settings > Platforms.`;
+
+  if (createError) throw createError;
 
   throw new Error(
     `No ${what} device is connected and no ${what} emulator/simulator exists to start.` +
@@ -235,7 +291,7 @@ async function selectDevices({
         console.log(`\n"${request}" matches more than one device.`);
         (await promptForDevices(matches, { multiple: false })).forEach(add);
       } else {
-        const booted = await tryBoot(request, { platform, headless });
+        const booted = await tryBoot(request, { platform, osVersion, headless });
         if (!booted) {
           throw new Error(
             `No device or emulator matches "${request}".\n` +
@@ -272,7 +328,7 @@ async function selectDevices({
         continue;
       }
 
-      const booted = await tryBoot(name, { platform, headless });
+      const booted = await tryBoot(name, { platform, osVersion, headless });
       if (!booted) {
         throw new Error(
           `"${name}" is not running and no emulator/simulator with this name exists. ` +

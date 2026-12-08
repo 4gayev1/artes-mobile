@@ -76,11 +76,15 @@ const flags = {
   ai: has("--ai"),
 };
 
-const shouldReport = flags.report || artesConfig.report || artesConfig.reportWithTrace;
+const reportWithTrace = has("-rwt", "--reportWithTrace") || artesConfig.reportWithTrace;
+const shouldReport = flags.report || artesConfig.report || reportWithTrace;
+const traceEnabled = has("--trace") || artesConfig.trace;
 
 // Reporting & Branding
 setEnvValue("REPORT", shouldReport ? "true" : undefined);
 setEnvValue("REPORT_SUCCESS", flags.reportSuccess ? "true" : undefined);
+setEnvValue("REPORT_WITH_TRACE", reportWithTrace ? "true" : undefined);
+setEnvValue("TRACE", traceEnabled ? "true" : undefined);
 setEnvValue("SINGLE_FILE_REPORT", flags.singleFileReport ? "true" : undefined);
 setEnvValue("ZIP", flags.zip ? "true" : undefined);
 setEnvValue("LOGO", getArgValue("--logo"));
@@ -124,7 +128,8 @@ setEnvValue("FULL_RESET", flags.fullReset ? "true" : undefined);
 setEnvValue("ORIENTATION", getArgValue("--orientation"));
 setEnvValue("CAPABILITIES", getArgValue("--capabilities"));
 setEnvValue("APPIUM_URL", getArgValue("--appiumURL"));
-setEnvValue("REUSE_SESSION", flags.reuseSession ? "true" : undefined);
+setEnvValue("REUSE_SESSION", flags.reuseSession ? "true" : has("--newSession") ? "false" : undefined);
+setEnvValue("APP_RESET", getArgValue("--appReset"));
 setEnvValue("ELEMENT_TIMEOUT", getArgValue("--elementTimeout"));
 setEnvValue("SESSION_TIMEOUT", getArgValue("--sessionTimeout"));
 setEnvValue("MODE", flags.headless ? "true" : undefined);
@@ -240,7 +245,7 @@ async function prepareMobile() {
   if (plan && plan.withDevice === 0) {
     if (plan.total > 0) {
       console.log(
-        `No selected scenario uses the phone (${plan.total} API scenario${plan.total === 1 ? "" : "s"}), running without a device.`,
+        `📱 No selected scenario uses the phone (${plan.total} API scenario${plan.total === 1 ? "" : "s"}), running without a device.`,
       );
     }
     return { devices: [], stopAppium: () => {} };
@@ -265,6 +270,13 @@ async function prepareMobile() {
   }
 
   checkAppFiles(mobile.app, platform);
+
+  // Appium's Android driver needs ANDROID_HOME / ANDROID_SDK_ROOT: set them when missing (first run)
+  if (platform === "android") {
+    require("./src/helper/controller/androidEnv").ensureAndroidEnv({
+      persistForUser: artesConfig.setupEnv !== false,
+    });
+  }
 
   if (platform === "ios" && process.platform !== "darwin") {
     throw new Error("iOS tests can only run on macOS (Xcode is required).");
@@ -296,7 +308,7 @@ async function prepareMobile() {
     return { devices: [], stopAppium: () => {} };
   }
 
-  console.log(`\nDevice${devices.length > 1 ? "s" : ""} for this run:`);
+  console.log(`\n📱 Device${devices.length > 1 ? "s" : ""} for this run:`);
   const { describe } = require("./src/helper/controller/deviceDiscovery");
   devices.forEach((d) => console.log(`  - ${describe(d)}`));
   console.log("");
@@ -343,6 +355,7 @@ async function main() {
     listDevices,
     doctor,
     listApps,
+    listProfiles,
   } = require("./src/helper/executers/exporter");
 
   if (flags.reportHelp) return showReportingHelp();
@@ -353,6 +366,10 @@ async function main() {
   if (flags.help) return showHelp();
   if (flags.version) return showVersion();
   if (flags.create) return createProject(flags.createYes, flags.noDeps);
+  if (flags.devices || flags.doctor || flags.apps) {
+    require("./src/helper/controller/androidEnv").ensureAndroidEnv({ persistForUser: false, quiet: true });
+  }
+  if (flags.devices && has("--profiles")) return listProfiles();
   if (flags.devices) return listDevices();
   if (flags.doctor) return doctor();
   if (flags.apps) return listApps({ all: has("--all") });
@@ -391,7 +408,7 @@ async function main() {
   try {
     ({ stopAppium } = await prepareMobile());
   } catch (error) {
-    console.error(`\n\x1b[31m${error.message}\x1b[0m\n`);
+    console.error(`\n\x1b[31m❌ ${error.message}\x1b[0m\n`);
     return await finish(1);
   }
 
@@ -428,6 +445,11 @@ async function main() {
 
   logPomWarnings();
   findDuplicateTestNames();
+
+  // like Artes: the trace files only stay in ./traces with --trace
+  if (!traceEnabled) {
+    fs.rmSync(path.join(projectPath, "traces"), { recursive: true, force: true });
+  }
 
   if (shouldReport) {
     getExecutor();

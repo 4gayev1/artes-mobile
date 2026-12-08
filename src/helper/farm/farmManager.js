@@ -87,7 +87,7 @@ async function uploadApp({ farm, file, workPath, uploadBase }) {
   const cached = cache[cacheKey];
 
   if (cached && Date.now() - cached.uploadedAt < CACHE_DAYS * 24 * 3600 * 1000) {
-    console.log(`Using the app already uploaded to ${provider.label}: ${cached.ref}`);
+    console.log(`☁️ Using the app already uploaded to ${provider.label}: ${cached.ref}`);
     return cached.ref;
   }
 
@@ -104,7 +104,7 @@ async function uploadApp({ farm, file, workPath, uploadBase }) {
 
   const url = uploadBase ? spec.url.replace(/^https:\/\/[^/]+/, uploadBase) : spec.url;
   const sizeMb = (fs.statSync(file).size / 1024 / 1024).toFixed(1);
-  console.log(`Uploading ${fileName} (${sizeMb} MB) to ${provider.label}...`);
+  console.log(`☁️ Uploading ${fileName} (${sizeMb} MB) to ${provider.label}...`);
 
   const res = await proxyFetch(url, {
     method: "POST",
@@ -131,7 +131,7 @@ async function uploadApp({ farm, file, workPath, uploadBase }) {
     throw new Error(`Uploading the app to ${provider.label} failed (HTTP ${res.status}).${hint}\n${text.slice(0, 300)}`);
   }
 
-  console.log(`Uploaded: ${ref}`);
+  console.log(`☁️ Uploaded: ${ref}`);
   cache[cacheKey] = { ref, file: fileName, uploadedAt: Date.now() };
   writeCache(workPath, cache);
   return ref;
@@ -192,7 +192,7 @@ async function prepareFarm({ farm, platform, app, projectPath, workPath }) {
     farm: farm.provider,
   }));
 
-  console.log(`\n${provider.label} phone${devices.length > 1 ? "s" : ""} for this run:`);
+  console.log(`\n📱 ${provider.label} phone${devices.length > 1 ? "s" : ""} for this run:`);
   devices.forEach((d) => console.log(`  - ${d.name}${d.osVersion ? ` (${platform === "ios" ? "iOS" : "Android"} ${d.osVersion})` : ""}`));
   console.log("");
 

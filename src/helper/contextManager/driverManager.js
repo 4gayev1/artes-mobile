@@ -69,6 +69,9 @@ function buildCapabilities(device, index) {
         "appium:autoGrantPermissions": true,
         "appium:ignoreHiddenApiPolicyError": true,
         "appium:uiautomator2ServerLaunchTimeout": 90000,
+        // first run on a new machine: the helper apps are installed on a phone that is still busy
+        "appium:uiautomator2ServerInstallTimeout": 120000,
+        "appium:androidInstallTimeout": 180000,
         "appium:adbExecTimeout": 60000,
         "appium:newCommandTimeout": 300,
         "appium:appPackage": app.id,
@@ -213,7 +216,10 @@ async function createSession() {
   const { device, index } = picked;
 
   if (cucumberConfig.mobile.reuseSession && sharedSession) {
-    return attach(sharedSession.driver, device, sharedSession.appId, true);
+    if (await isAlive(sharedSession.driver)) {
+      return attach(sharedSession.driver, device, sharedSession.appId, true);
+    }
+    sharedSession = undefined; // gone: open a new one below
   }
 
   const { remote } = await import("webdriverio");
@@ -271,18 +277,57 @@ async function attach(driver, device, appId, reused) {
   context.platform = device.platform;
   context.appId = appId;
 
-  if (reused && appId) {
+  if (reused && appId) await resetApp(driver, device, appId);
+
+  return driver;
+}
+
+/**
+ * Between two scenarios on the same session: the app starts like on a new install
+ * (data cleared, permissions granted again), or only restarts, depending on appReset.
+ */
+async function resetApp(driver, device, appId) {
+  const mode = cucumberConfig.mobile.appReset;
+  if (mode === "none") return;
+
+  try {
+    await driver.terminateApp(appId);
+  } catch {
+    // not running
+  }
+
+  if (mode === "clear") {
     try {
-      if (device.platform === "android" && cucumberConfig.mobile.fullReset) {
+      if (device.platform === "android") {
         await driver.executeScript("mobile: clearApp", [{ appId }]);
+        // clearing the data also takes the runtime permissions back
+        await driver
+          .executeScript("mobile: changePermissions", [{ permissions: "all", appPackage: appId, action: "grant" }])
+          .catch(() => {});
+      } else {
+        // iOS can not clear the data of an app; it is restarted (fullReset reinstalls it)
+        await driver.executeScript("mobile: clearKeychains", [{}]).catch(() => {});
       }
-      await driver.activateApp(appId);
     } catch (err) {
-      console.warn(`Could not restart "${appId}": ${err.message}`);
+      console.warn(`Could not clear the data of "${appId}": ${err.message}`);
     }
   }
 
-  return driver;
+  try {
+    await driver.activateApp(appId);
+  } catch (err) {
+    console.warn(`Could not start "${appId}": ${err.message}`);
+  }
+}
+
+/** A reused session can die (app crash, Appium restart): check it before the next scenario. */
+async function isAlive(driver) {
+  try {
+    await driver.getWindowRect();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Gives the session of the running scenario, creates it when needed. */

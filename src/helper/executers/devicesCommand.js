@@ -232,4 +232,38 @@ async function listApps({ all = false } = {}) {
   console.log('\nTip: open your app on the device and run "artes-mobile apps" - the app on the screen is shown first.\n');
 }
 
-module.exports = { listDevices, doctor, listApps };
+/** Every device profile that can be used with --device / device: (created on first use). */
+async function listProfiles() {
+  const { ANDROID_PROFILES, IOS_PROFILES, installedSystemImages } = require("../controller/virtualDevices");
+
+  console.log("\n📱 Android emulator profiles (artes-mobile creates the emulator on first use):\n");
+  const groups = { phone: "Phones", foldable: "Foldables", tablet: "Tablets" };
+  for (const [type, title] of Object.entries(groups)) {
+    console.log(`  ${title}`);
+    for (const p of ANDROID_PROFILES.filter((x) => x.type === type)) {
+      console.log(`    ${p.name.padEnd(18)} ${`${p.width}x${p.height}`.padEnd(10)} ${String(p.density).padStart(3)} dpi   --device "${p.name}"`);
+    }
+  }
+
+  const images = installedSystemImages();
+  console.log("\n  Installed Android versions (system images) for these emulators:");
+  if (images.length === 0) console.log("    (none) - install one in Android Studio > SDK Manager");
+  for (const i of images) console.log(`    Android ${i.osVersion.padEnd(4)} (API ${i.api})  ${i.tag} / ${i.abi}   --osVersion ${i.osVersion}`);
+
+  console.log("\n📱 iOS simulators:");
+  if (isMac) {
+    const res = await run("xcrun", ["simctl", "list", "devicetypes", "-j"]);
+    let types = [];
+    try {
+      types = JSON.parse(res.stdout).devicetypes.filter((t) => /iPhone|iPad/.test(t.name)).map((t) => t.name);
+    } catch {
+      // Xcode missing
+    }
+    (types.length ? types : IOS_PROFILES.map((p) => p.name)).forEach((n) => console.log(`    ${n.padEnd(28)} --device "${n}"`));
+  } else {
+    IOS_PROFILES.forEach((p) => console.log(`    ${p.name.padEnd(28)} --device "${p.name}"   (macOS only)`));
+  }
+  console.log("");
+}
+
+module.exports = { listDevices, doctor, listApps, listProfiles };

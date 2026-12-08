@@ -53,7 +53,7 @@ function zipFolder(folder, zipPath) {
 
 async function generateReport() {
   try {
-    console.log("Generating report...");
+    console.log("📊 Generating report...");
 
     const code = await runAllure([
       "generate",
@@ -70,20 +70,20 @@ async function generateReport() {
       );
     }
 
-    console.log(`Report generated successfully in ${moduleConfig.reportPath}!`);
+    console.log(`📋 Report generated successfully in ${moduleConfig.reportPath}!`);
 
     await reportCustomizer();
 
     if (fs.existsSync(moduleConfig.reportPath) && process.env.ZIP === "true") {
-      console.log("Zipping report folder...");
+      console.log("🗜️ Zipping report folder...");
 
       const zipPath = path.join(path.dirname(moduleConfig.reportPath), "report.zip");
       await zipFolder(moduleConfig.reportPath, zipPath);
 
-      console.log(`Zipped in ${zipPath}!`);
+      console.log(`🗜️ Zipped in ${zipPath}!`);
     }
   } catch (err) {
-    console.error("Report generation failed:", err);
+    console.error("❌ Report generation failed:", err);
     process.env.EXIT_CODE = 1;
   }
 }

@@ -62,7 +62,54 @@ function findTool(name, relativeDirs) {
 const adbPath = () => findTool("adb", ["platform-tools"]);
 const emulatorPath = () => findTool("emulator", ["emulator"]);
 
-const adb = (args, options) => run(adbPath(), args, options);
+/**
+ * The adb server runs in the background after the first adb command. Started from a command whose
+ * output is a pipe, it keeps that pipe open after artes-mobile ended: a terminal / CI job that
+ * reads the output then waits forever. So it is started once on its own, without any output handles.
+ */
+let adbServerReady;
+
+const adbServerRunning = () =>
+  new Promise((resolve) => {
+    const socket = require("net").connect({ host: "127.0.0.1", port: Number(process.env.ANDROID_ADB_SERVER_PORT) || 5037 });
+    const done = (ok) => {
+      socket.destroy();
+      resolve(ok);
+    };
+    socket.setTimeout(1500, () => done(false));
+    socket.once("connect", () => done(true));
+    socket.once("error", () => done(false));
+  });
+
+function startAdbServer() {
+  if (!adbServerReady) {
+    adbServerReady = (async () => {
+      if (await adbServerRunning()) return;
+
+      try {
+        if (isWindows) {
+          // Start-Process does not pass this process' handles on (a normal child would)
+          const adbExe = adbPath().replace(/'/g, "''");
+          require("child_process").spawnSync(
+            "powershell.exe",
+            ["-NoProfile", "-NonInteractive", "-Command",
+              `Start-Process -FilePath '${adbExe}' -ArgumentList 'start-server' -WindowStyle Hidden -Wait`],
+            { stdio: "ignore", windowsHide: true, timeout: 30000 },
+          );
+        } else {
+          require("child_process").spawnSync(adbPath(), ["start-server"], { stdio: "ignore", timeout: 30000 });
+        }
+      } catch {
+        // adb missing: the next adb command reports it
+      }
+    })();
+  }
+  return adbServerReady;
+}
+const adb = async (args, options) => {
+  await startAdbServer();
+  return run(adbPath(), args, options);
+};
 
 /* -------------------------------- Android ------------------------------- */
 
@@ -206,16 +253,45 @@ function versionMatches(wanted, actualVersion, actualApi) {
   return v === w || v.startsWith(`${w}.`);
 }
 
-async function waitForAndroidBoot(serial, timeoutMs) {
+/**
+ * "sys.boot_completed" comes too early, especially on the first boot of a new emulator: the screen
+ * is still white while Android prepares the apps. Ready means: boot animation finished, the
+ * package manager answers and an app (the home screen) is in front.
+ */
+async function waitForAndroidBoot(serial, timeoutMs, { firstBoot = false } = {}) {
   const end = Date.now() + timeoutMs;
+  const shell = (cmd) => adb(["-s", serial, "shell", cmd], { timeout: 15000 });
+
+  const ready = async () => {
+    if ((await getProp(serial, "sys.boot_completed")) !== "1") return false;
+    if ((await getProp(serial, "init.svc.bootanim")) === "running") return false;
+    const pm = await shell("pm path android");
+    if (!pm.ok || !pm.stdout.includes("package:")) return false;
+    const win = await shell("dumpsys window displays | grep -E \"mCurrentFocus|mFocusedApp\"");
+    return /\{[^}]*\s[\w.]+\/[\w.$]+/.test(win.stdout) && !/mCurrentFocus=null/.test(win.stdout);
+  };
 
   while (Date.now() < end) {
-    const booted = await getProp(serial, "sys.boot_completed");
-    if (booted === "1") return true;
+    if (await ready()) {
+      // a first boot keeps optimizing apps in the background for a while
+      await sleep(firstBoot ? 20000 : 3000);
+      return true;
+    }
     await sleep(2000);
   }
 
   return false;
+}
+
+/** true when the emulator has never booted (no user data yet) */
+function isFirstBoot(avdName) {
+  try {
+    const ini = fs.readFileSync(path.join(avdHome(), `${avdName}.ini`), "utf8");
+    const avdPath = ini.match(/^path\s*=\s*(.+)$/m)?.[1]?.trim();
+    return Boolean(avdPath) && !fs.existsSync(path.join(avdPath, "userdata-qemu.img"));
+  } catch {
+    return false;
+  }
 }
 
 function killTree(pid) {
@@ -251,7 +327,7 @@ const tail = (file, lines = 12) => {
 const CRASHED = /crashdialog|Showing crash|FATAL|emulator: ERROR|Segmentation fault/i;
 
 /** One start attempt. Resolves with the serial, rejects with a reason. */
-async function startAvdOnce(avdName, { headless, gpu, before, logPath, timeoutMs }) {
+async function startAvdOnce(avdName, { headless, gpu, before, logPath, timeoutMs, firstBoot }) {
   const args = ["-avd", avdName, "-no-audio", "-no-boot-anim"];
   if (headless) args.push("-no-window");
   if (gpu) args.push("-gpu", gpu);
@@ -296,7 +372,7 @@ async function startAvdOnce(avdName, { headless, gpu, before, logPath, timeoutMs
     if (serials.length > 0) serial = serials[0][0];
   }
 
-  if (!(await waitForAndroidBoot(serial, Math.max(end - Date.now(), 60000)))) {
+  if (!(await waitForAndroidBoot(serial, Math.max(end - Date.now(), 60000), { firstBoot }))) {
     fail(`the emulator (${serial}) did not finish booting in time`);
   }
 
@@ -309,7 +385,12 @@ async function startAvdOnce(avdName, { headless, gpu, before, logPath, timeoutMs
  * is stopped and started once more without a window and with software graphics. Tests, screenshots
  * and screen recordings work the same without the window.
  */
-async function bootAvd(avdName, { headless = false, timeoutMs = 240000 } = {}) {
+async function bootAvd(avdName, { headless = false, timeoutMs } = {}) {
+  // a first (cold) boot of a new emulator takes several minutes
+  const firstBoot = isFirstBoot(avdName);
+  timeoutMs = timeoutMs || (firstBoot ? 600000 : 240000);
+  if (firstBoot) console.log(`⏳ "${avdName}" boots for the first time, this takes a few minutes...`);
+
   const before = new Set((await listAndroidDevices()).map((d) => d.id));
   const workPath = path.join(process.env.ARTES_PROJECT_PATH || process.cwd(), ".artes-mobile");
   const logPath = path.join(workPath, `emulator-${avdName.replace(/[^\w.-]/g, "_")}.log`);
@@ -324,7 +405,7 @@ async function bootAvd(avdName, { headless = false, timeoutMs = 240000 } = {}) {
   let lastError;
 
   for (const [i, attempt] of attempts.entries()) {
-    console.log(`Starting emulator "${avdName}"${headless ? " (headless)" : ""}${attempt.label}...`);
+    console.log(`🚀 Starting emulator "${avdName}"${headless ? " (headless)" : ""}${attempt.label}...`);
 
     try {
       const { serial, pid } = await startAvdOnce(avdName, {
@@ -332,10 +413,11 @@ async function bootAvd(avdName, { headless = false, timeoutMs = 240000 } = {}) {
         gpu: attempt.gpu,
         before,
         logPath,
-        timeoutMs: i === 0 ? Math.min(timeoutMs, 150000) : timeoutMs,
+        timeoutMs,
+        firstBoot,
       });
 
-      console.log(`Emulator "${avdName}" is ready (${serial}).`);
+      console.log(`✅ Emulator "${avdName}" is ready (${serial}).`);
       startedDevices.push({ platform: "android", id: serial, name: avdName, pid });
 
       const device = (await listAndroidDevices()).find((d) => d.id === serial);
@@ -343,7 +425,7 @@ async function bootAvd(avdName, { headless = false, timeoutMs = 240000 } = {}) {
       return device;
     } catch (err) {
       lastError = err;
-      if (i < attempts.length - 1) console.log(`Emulator "${avdName}": ${err.message}. Trying again...`);
+      if (i < attempts.length - 1) console.log(`⚠️ Emulator "${avdName}": ${err.message}. Trying again...`);
     }
   }
 
@@ -469,7 +551,7 @@ async function bootSimulator(nameOrUdid, { headless = false } = {}) {
 
   if (!sim) throw new Error(`iOS simulator "${nameOrUdid}" does not exist.`);
 
-  console.log(`Starting simulator "${sim.name}"...`);
+  console.log(`🚀 Starting simulator "${sim.name}"...`);
 
   if (sim.state !== "Booted") {
     await run("xcrun", ["simctl", "boot", sim.id]);
@@ -512,13 +594,13 @@ async function closeEmulator({ id, name, pid }) {
     else return false;
   }
 
-  console.log(`Closed emulator "${name || id}".`);
+  console.log(`🧹 Closed emulator "${name || id}".`);
   return true;
 }
 
 async function closeSimulator({ id, name }) {
   const res = await run("xcrun", ["simctl", "shutdown", id], { timeout: 60000 });
-  if (res.ok) console.log(`Closed simulator "${name || id}".`);
+  if (res.ok) console.log(`🧹 Closed simulator "${name || id}".`);
   return res.ok;
 }
 

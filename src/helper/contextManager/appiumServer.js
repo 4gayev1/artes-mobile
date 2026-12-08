@@ -71,7 +71,7 @@ function ensureDrivers(platforms) {
     const driver = DRIVERS[platform];
     if (!driver || have[driver]) continue;
 
-    console.log(`Installing the Appium "${driver}" driver (first run only)...`);
+    console.log(`📦 Installing the Appium "${driver}" driver (first run only)...`);
     const res = appiumSync(["driver", "install", driver], {
       stdio: "inherit",
       timeout: 15 * 60 * 1000,
@@ -121,7 +121,7 @@ async function startAppium({ url, autoStart = true, platforms = [], args = [] })
   const parsed = new URL(url);
 
   if (await isRunning(url)) {
-    console.log(`Using the Appium server that is already running at ${url}`);
+    console.log(`🔌 Using the Appium server that is already running at ${url}`);
     return { url, started: false, stop: () => {} };
   }
 
@@ -156,7 +156,7 @@ async function startAppium({ url, autoStart = true, platforms = [], args = [] })
   const logFd = fs.openSync(logPath, "w");
 
   const { cmd, prefix, shell } = appiumCommand();
-  console.log(`Starting Appium server on ${url} ...`);
+  console.log(`🔌 Starting Appium server on ${url} ...`);
 
   const child = spawn(cmd, [...prefix, ...serverArgs], {
     stdio: ["ignore", logFd, logFd],

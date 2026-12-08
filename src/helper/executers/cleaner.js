@@ -16,7 +16,7 @@ function cleanUp() {
       });
     }
   } catch (error) {
-    console.error("Error in cleanup:", error.message);
+    console.error("❌ Error in cleanup:", error.message);
     process.env.EXIT_CODE = 1;
   }
 }

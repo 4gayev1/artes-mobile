@@ -25,6 +25,9 @@ const { moduleConfig, saveVar } = require("../helper/imports/commons");
 require("allure-cucumberjs");
 const allure = require("allure-js-commons");
 const { attachAiBugReport } = require("../helper/controller/aiBugReporter");
+const tracer = require("../helper/controller/traceRecorder");
+
+const tracing = () => cucumberConfig.default.trace || cucumberConfig.default.reportWithTrace;
 
 const HTTP_METHOD = /\b(GET|HEAD|POST|PUT|PATCH|DELETE)\b/;
 const isRequestStep = (text) => HTTP_METHOD.test(text) && /\brequest\b/i.test(text);
@@ -71,8 +74,12 @@ async function startRecording() {
   if (!mobile.recordVideo || !cucumberConfig.default.report || !context.session) return;
 
   try {
-    await context.session.startRecordingScreen();
+    // timeLimit: Appium stops a recording after 180 s by default, longer scenarios lost their end.
+    // forceRestart: a recording left over from a previous scenario on the same session is replaced.
+    await context.session.startRecordingScreen({ timeLimit: "1800", forceRestart: true });
     recording = true;
+    // the recorder needs a moment before the first frame; without it the first step is missing
+    await new Promise((resolve) => setTimeout(resolve, 1000));
   } catch (err) {
     if (!recordingWarned) {
       recordingWarned = true;
@@ -86,6 +93,9 @@ async function stopRecording() {
   recording = false;
 
   try {
+    // let the screen show the result of the last step: the recorder writes its last frames late
+    // and without this wait the video ended before the last step was visible
+    await new Promise((resolve) => setTimeout(resolve, 1500));
     const base64 = await context.session.stopRecordingScreen();
     return base64 ? Buffer.from(base64, "base64") : undefined;
   } catch {
@@ -153,6 +163,8 @@ Before({ timeout: (mobile.sessionTimeout + 30) * 1000 }, async function ({ pickl
     await startRecording();
   }
 
+  if (tracing()) tracer.start(pickle);
+
   if (typeof projectHooks.Before === "function") {
     await projectHooks.Before();
   }
@@ -160,6 +172,7 @@ Before({ timeout: (mobile.sessionTimeout + 30) * 1000 }, async function ({ pickl
 
 BeforeStep(async ({ pickleStep }) => {
   context.step = pickleStep;
+  if (tracing()) tracer.beforeStep(pickleStep);
 
   if (isRequestStep(pickleStep.text)) {
     context.response = {};
@@ -174,8 +187,9 @@ BeforeStep(async ({ pickleStep }) => {
   }
 });
 
-AfterStep(async function ({ pickleStep }) {
+AfterStep(async function ({ pickleStep, result }) {
   context.step = pickleStep;
+  if (tracing()) await tracer.afterStep(result);
 
   if (typeof projectHooks.AfterStep === "function") {
     await projectHooks.AfterStep();
@@ -192,6 +206,18 @@ After({ timeout: 180 * 1000 }, async function ({ result, pickle }) {
 
   const shouldReport =
     cucumberConfig.default.successReport || result?.status !== Status.PASSED;
+
+  // like Artes: the trace is attached for the scenarios that are reported (failed, or all with reportSuccess)
+  if (tracing()) {
+    try {
+      const traceFile = tracer.finish(String(result?.status || ""), pickle);
+      if (traceFile && cucumberConfig.default.reportWithTrace && shouldReport) {
+        await allure.attachment("Trace", fs.readFileSync(traceFile), "text/html");
+      }
+    } catch (err) {
+      console.warn(`Could not write the trace: ${err.message}`);
+    }
+  }
   const failed = result?.status !== Status.PASSED;
 
   await attachResponse(allure.attachment);

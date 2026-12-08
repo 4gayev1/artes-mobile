@@ -26,7 +26,7 @@ function createProject(createYes, noDeps) {
     path.join(projectDir, ".vscode"),
   ].forEach((dir) => fs.mkdirSync(dir, { recursive: true }));
 
-  console.log("Initializing project...");
+  console.log("🚀 Initializing project...");
 
   const packageJson = {
     name: PROJECT_FOLDER,
@@ -49,7 +49,7 @@ function createProject(createYes, noDeps) {
   );
 
   if (!noDeps) {
-    console.log("Installing artes-mobile (this includes Appium)...");
+    console.log("📦 Installing artes-mobile (this includes Appium)...");
     execSync("npm install", { cwd: projectDir, stdio: "inherit" });
   }
 
@@ -115,7 +115,8 @@ function createProject(createYes, noDeps) {
   //   autoStart: true,
   //   args: [],                                 // extra "appium server" arguments
   // },
-  // reuseSession: false,                        // true = one session per worker, the app is restarted between scenarios (faster)
+  // reuseSession: true,                         // one Appium session for all scenarios (false = new session per scenario)
+  // appReset: "clear",                         // between scenarios: "clear" (app data cleared), "restart" or "none"
   // elementTimeout: 15,                         // seconds to wait for an element
   // sessionTimeout: 180,                        // seconds to wait for Appium to create a session
 
@@ -148,6 +149,8 @@ function createProject(createYes, noDeps) {
   // reportSuccess: false,         // boolean - Add screenshots and video records to report also for success test cases
   // recordVideo: true,            // boolean - Record the screen (only when the report is enabled)
   // deviceLogs: false,            // boolean - Attach logcat / syslog to the report
+  // trace: false,                 // boolean - Keep the trace of every scenario in ./traces
+  // reportWithTrace: false,       // boolean - Attach the trace (steps, screenshots, Appium commands) to the report
   // singleFileReport: false,      // boolean - Generate single file Allure report
   // zip: false,                   // boolean - Generate zip of report
   // logo: "",                     // string - Custom logo (path, relative path or image URL)
@@ -170,37 +173,36 @@ function createProject(createYes, noDeps) {
 };
 `;
 
-  const featureContent = `@mobile
-Feature: Device settings
+  // One feature file, two scenarios. Both mix API steps and phone steps:
+  // the API gives the data the app uses, and the API checks what the app did.
+  // The app is the Settings app that every Android phone / iOS simulator already has.
+  const featureContent = `Feature: Settings search with data from the API
 
-        Scenario: Open the network settings
-             Given User launches the app
-              When User taps "network_menu"
-              Then User expects "network_menu" should not be visible
-
-        Scenario: Search is available on the first screen
-             Given User launches the app
-              Then User expects "search_button" should be visible
-`;
-
-  const apiFeatureContent = `Feature: Todo API
-
-        Scenario: Get a todo
-             When User sends GET request to "/todos/1"
+        Scenario: Search the settings for a user name that comes from the API
+             When User sends GET request to "/users/1" and saves "username" variables
              Then User expects that response should have 200 status code
-              And User expects that response has "id" field with "1" value
-              And User expects that response should have "title" field
+            Given User launches the app
+              And User taps "search_button"
+             When User types "{{username}}" in "search_input"
+             Then User expects "search_input" should have "{{username}}" text
+             When User sends DELETE request to "/posts/1"
+             Then User expects that response should have 200 status code
 
-        Scenario: Create a todo and keep its id
-             When User sends POST request to "/todos" with payload and saves "id" variables
+        Scenario: Search the settings and send what was searched to the API
+            Given User launches the app
+             Then User expects "network_menu" should be visible
+             When User taps "search_button"
+              And User types "Wi-Fi" in "search_input"
+             Then User expects "search_input" should have "Wi-Fi" text
+             When User sends POST request to "/posts" with payload and saves "id" variables
                   """
                   {
                     "headers": { "Content-Type": "application/json" },
-                    "body": { "title": "Buy milk", "completed": false, "userId": 1 }
+                    "body": { "title": "Settings search", "body": "Wi-Fi", "userId": 1 }
                   }
                   """
              Then User expects that response should have 201 status code
-              And User expects that "{{id}}" should match "201"
+              And User expects that response has "body" field with "Wi-Fi" value
 `;
 
   // POMs/android/*.json is used when os = android, POMs/ios/*.json when os = ios.
@@ -212,6 +214,7 @@ Feature: Device settings
         selector: ["accessibility=Search settings", "id=com.android.settings:id/search_action_bar"],
         waitTime: 10,
       },
+      search_input: "class=android.widget.EditText",
     },
     null,
     2,
@@ -224,6 +227,7 @@ Feature: Device settings
         selector: "predicate=type == 'XCUIElementTypeSearchField'",
         waitTime: 10,
       },
+      search_input: "class=XCUIElementTypeSearchField",
     },
     null,
     2,
@@ -291,12 +295,11 @@ visualComparison
 .DS_Store
 `;
 
-  console.log("Creating project files...");
+  console.log("📂 Creating project files...");
 
   fs.writeFileSync(path.join(projectDir, "artes.config.js"), config, "utf-8");
   fs.writeFileSync(path.join(projectDir, ".gitignore"), gitignore);
   fs.writeFileSync(path.join(srcDir, "features", "example.feature"), featureContent);
-  fs.writeFileSync(path.join(srcDir, "features", "api.example.feature"), apiFeatureContent);
   fs.writeFileSync(path.join(srcDir, "POMs", "android", "settings.pom.json"), androidPom);
   fs.writeFileSync(path.join(srcDir, "POMs", "ios", "settings.pom.json"), iosPom);
   fs.writeFileSync(path.join(srcDir, "steps", "common.steps.js"), stepsContent);
@@ -307,13 +310,13 @@ visualComparison
   fs.writeFileSync(path.join(projectDir, ".vscode", "settings.json"), vsCodeSettings);
   fs.writeFileSync(path.join(projectDir, ".vscode", "extensions.json"), vsCodeExtension);
 
-  console.log(`Project created successfully in ${projectDir}!`);
+  console.log(`✨ Project created successfully in ${projectDir}!`);
   console.log("\nNext steps:");
   console.log(`  cd ${PROJECT_FOLDER}`);
   console.log("  npx artes-mobile doctor     check the tools");
   console.log("  npx artes-mobile devices    see your devices");
   console.log("  npx artes-mobile -r         run the tests and create the report");
-  console.log("Happy Testing!");
+  console.log("Happy Testing 🎉");
 }
 
 module.exports = {

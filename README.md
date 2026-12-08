@@ -17,6 +17,9 @@ Reporting System.
 - Installs your `.apk` / `.ipa` / `.app` from the config file or the CLI.
 - Starts the Appium server and installs the Appium driver it needs on the first run.
 - Each failed scenario gets a screenshot, the screen recording, the page source and (optionally) the device logs.
+- A trace of every scenario like in Artes (`--trace`, `-rwt`): every step with its screenshot, the Appium
+  commands, the API calls and the element tree, attached to the report.
+- Creates the emulator you ask for (`--device "Pixel 8"`), from [38 Android and 33 iOS devices](./docs/devices.md#all-devices-you-can-use).
 - Runs the same tests on device farms: BrowserStack, Sauce Labs, LambdaTest or your own device lab
   ([Device farms](./docs/deviceFarms.md)).
 
@@ -28,7 +31,7 @@ Reporting System.
 | --- | --- |
 | Everything | Node.js 20.19+ |
 | The report (`-r`) | Java 11+ (Allure) |
-| Android | Android SDK (Platform-Tools and Emulator), `ANDROID_HOME` set. Install it with Android Studio once; after that it doesn't need to be open. |
+| Android | Android SDK with Platform-Tools, Emulator and one system image. Install it with Android Studio once; after that it doesn't need to be open. `ANDROID_HOME` / `ANDROID_SDK_ROOT` are set by artes-mobile on the first run when they are missing ([first run](./docs/devices.md#first-run-on-a-new-machine)). |
 | iOS | macOS with Xcode. For real iPhones also a signing team (see [iOS real devices](#ios-real-devices)). |
 
 Appium comes with artes-mobile. Run `npx artes-mobile doctor` to check your machine.
@@ -53,7 +56,9 @@ npx artes-mobile devices # see your devices
 npx artes-mobile -r      # run the tests and create the report
 ```
 
-The example project tests the Settings app (it is on every device) and a public API.
+The example project has one feature file with two scenarios. Both mix API and phone steps: one searches the
+Settings app (it is on every device) for a user name that comes from a public API, the other sends what was
+searched to the API. Without a connected phone, an emulator is started (and created if none exists).
 
 ### Project structure
 
@@ -157,13 +162,38 @@ wrong path fails in a second.
 work. `--apk` / `--ipa` / `--appPackage` / `--appActivity` / `--bundleId` on the CLI too.
 
 </details>
+### Scenarios one after another: no new emulator, no new session
+
+In Artes every test gets a new browser context, which takes milliseconds. Starting an emulator takes 30-60 s and a
+new Appium session 5-10 s, so artes-mobile keeps both and only resets the app:
+
+| What | When |
+| --- | --- |
+| emulator / simulator | started once at the start of the run |
+| Appium session | one per worker, used by all its scenarios |
+| the app | before every scenario: closed, **data cleared**, started again (a fresh app, like a new browser context) |
+
+```bash
+artes-mobile --appReset restart   # keep the app data, only restart the app
+artes-mobile --appReset none      # the next scenario continues where the previous one ended
+artes-mobile --newSession         # a new Appium session for every scenario (slower, the old way)
+```
+
+```js
+module.exports = { appReset: "clear", reuseSession: true };   // the defaults
+```
+
+In the example project the second scenario takes 17 s instead of 31 s this way. If a session dies (the app
+crashed hard), the next scenario opens a new one by itself. Details: [docs/devices.md](./docs/devices.md#running-scenarios-one-after-another).
+
 ### After the run: closing apps and emulators
 
-Like Artes closes the page and browser context after every scenario, artes-mobile cleans up the device:
+Like Artes closes the page and browser context, artes-mobile cleans up:
 
 | What | When it is closed |
 | --- | --- |
-| the app under test and its Appium session | after **every scenario** (After hook), so every scenario starts with a fresh app |
+| the app under test | after **every scenario** (After hook) |
+| the Appium session | at the end of the run (with `--newSession`: after every scenario) |
 | the Appium server started by artes-mobile | at the end of the run |
 | emulators / simulators **started by this run** | at the end of the run, also when it fails or you press Ctrl+C |
 
@@ -271,6 +301,7 @@ npx artes-mobile [options]
 | `-y, --yes` | Skip confirmation prompts when creating a project |
 | `--noDeps` | Create the project without installing dependencies |
 | `devices` | List connected devices and the emulators / simulators that can be started |
+| `devices --profiles` | Every device that can be used with `--device` (created on first use) and the installed Android versions |
 | `doctor` | Check Node, Java, Android SDK, Appium, drivers and Xcode |
 | `apps` | Show the app open on each device (its id for the `app` setting) and the installed apps; `--all` with system apps |
 
@@ -292,7 +323,8 @@ npx artes-mobile [options]
 | `--orientation` | `portrait` or `landscape` at the start | `--orientation landscape` |
 | `--capabilities` | Extra Appium capabilities (JSON) | `--capabilities '{"appium:language":"az"}'` |
 | `--appiumURL` | Use this Appium server (default `http://127.0.0.1:4723`, started automatically when local) | `--appiumURL http://10.0.0.5:4723` |
-| `--reuseSession` | One session per worker; the app is only restarted between scenarios (faster) | `--reuseSession` |
+| `--newSession` | A new Appium session for every scenario (default: one session per worker) | `--newSession` |
+| `--appReset` | Between scenarios: `clear` (default), `restart` or `none` | `--appReset restart` |
 | `--keepDevices` | Keep the emulators / simulators open after the run | `--keepDevices` |
 | `--closeDevices` | `started` (default), `all` or `none`: which emulators / simulators to close after the run | `--closeDevices all` |
 | `--farm` | Device farm: `browserstack`, `saucelabs`, `lambdatest`, `custom`; `none` = local devices | `--farm saucelabs` |
@@ -331,6 +363,8 @@ npx artes-mobile [options]
 | `--reportSuccess` | Add screenshot and video to passed scenarios too |
 | `--noVideo` | Don't record the screen |
 | `--deviceLogs` | Attach logcat (Android) / syslog (iOS) |
+| `-rwt, --reportWithTrace` | Attach the trace of every reported scenario to the report |
+| `--trace` | Keep the trace of every scenario in `./traces` |
 | `--singleFileReport` | Generate a single-file report |
 | `--zip` | Zip the report |
 | `--logo`, `--brandName`, `--reportName` | Branding of the report |
@@ -614,7 +648,9 @@ Every option goes into `artes.config.js` in the project folder. CLI options over
 | `appium.url` | `"http://127.0.0.1:4723"` | Appium server |
 | `appium.autoStart` | `true` | Start the server when it runs on this machine and isn't running yet |
 | `appium.args` | `[]` | Extra `appium server` arguments |
-| `reuseSession` | `false` | One session per worker; the app is only restarted between scenarios |
+| `reuseSession` | `true` (`false` with a farm) | One Appium session per worker for all its scenarios |
+| `appReset` | `"clear"` (`"restart"` with `noReset`) | Between scenarios: `clear` = app data cleared, `restart`, `none` |
+| `setupEnv` | `true` | Save `ANDROID_HOME` / `ANDROID_SDK_ROOT` for the user when artes-mobile had to set them |
 | `elementTimeout` | `15` | Seconds to wait for an element |
 | `sessionTimeout` | `180` (`360` with a farm) | Seconds to wait for a new Appium session |
 
@@ -666,6 +702,8 @@ Credentials come from `BROWSERSTACK_USERNAME` / `BROWSERSTACK_ACCESS_KEY`, `SAUC
 | `reportSuccess` | `false` | Screenshot and video for passed scenarios too |
 | `recordVideo` | `true` | Record the screen (when the report is enabled) |
 | `deviceLogs` | `false` | Attach logcat / syslog |
+| `trace` | `false` | Keep the trace of every scenario in `./traces` |
+| `reportWithTrace` | `false` | Attach the trace to the report (turns the report on) |
 | `singleFileReport` | `false` | Single-file report |
 | `zip` | `false` | Zip the report |
 | `logo` | default Artes logo | Logo in the sidebar: path, relative path or image URL |
@@ -754,13 +792,50 @@ Exported helpers: `actions`, `elements`, `gestures`, `app`, `device`, `assert`, 
 For every failed scenario (all scenarios with `--reportSuccess`) the report contains:
 
 - screenshot, screen recording (mp4), page source (failed only), device logs (`--deviceLogs`)
+- the trace with `-rwt` (see below)
 - request, response and cURL of API steps, plus saved variables
 - device name and OS version as parameters, so a run on several devices can be compared
 
 The Environment widget shows the platform, devices, OS versions, app, Appium version and CI executor
 ([supported CI systems](./docs/ciExecutors.md)). `--zip` and `--uploadReport` work like in Artes.
 
-The console stays short: Allure's own messages are hidden, and failed scenarios show the error without
+The screen recording starts a second before the first step and ends 1.5 s after the last one, so the result of
+the last step is in the video too, and it isn't cut after 3 minutes (Appium's default) but runs up to 30 minutes.
+
+### Trace
+
+Like the Playwright trace in Artes, a trace shows what happened in every step of a scenario. For a phone it
+contains, step by step:
+
+- the step, its status and how long it took
+- a **screenshot of the screen after the step**
+- the **Appium commands** the step sent (find element, click, send keys ...), their time and errors
+- the **API request and response** of API steps (status, body, cURL)
+- the **element tree** of the screen after the step (to find or fix selectors)
+- the error of a failed step
+
+```bash
+artes-mobile -rwt            # report + the trace of every reported scenario attached (failed, or all with --reportSuccess)
+artes-mobile --trace         # keep the trace of every scenario in ./traces
+artes-mobile -rwt --trace    # both
+```
+
+```js
+module.exports = { reportWithTrace: true, trace: false };
+```
+
+Each trace is one HTML file: open it from the scenario's attachments in the report, or from `./traces` in any
+browser (offline). Tracing takes a screenshot and the element tree after every step, so a run is a little slower;
+it is off by default.
+
+Why not `@tracelane/wdio`: it records **web pages** (it injects the rrweb recorder into a browser page). A native
+Android / iOS app has no web page, so it records nothing for the app screens. The artes-mobile trace works for
+native apps and is attached to Allure like the Artes trace.
+
+### Console output
+
+The console output has the same format as Artes (🧪 Running tests..., the Cucumber progress bar, ✅, 📊 Generating
+report..., 📋 Report generated ...), plus the device lines (📱 device, 🚀 emulator, 🔌 Appium). Allure's own messages are hidden, and failed scenarios show the error without
 Allure's internal attachment lines. Everything is still in the report.
 
 The run exits with 1 when a scenario fails, or when the success rate is lower than `testPercentage`.

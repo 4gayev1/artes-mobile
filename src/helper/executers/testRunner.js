@@ -8,7 +8,7 @@ const { moduleConfig } = require("../imports/commons");
  */
 function runTests() {
   return new Promise((resolve) => {
-    console.log("Running tests...");
+    console.log("🧪 Running tests...");
 
     const cucumberBin = path.join(
       path.dirname(require.resolve("@cucumber/cucumber/package.json")),
@@ -40,12 +40,12 @@ function runTests() {
     );
 
     child.on("error", (error) => {
-      console.error("Test execution failed:", error);
+      console.error("❌ Test execution failed:", error);
       resolve(1);
     });
 
     child.on("exit", (code) => {
-      console.log("Tests running completed!");
+      console.log("✅ Tests running completed successfully!");
       resolve(code === null ? 1 : code);
     });
   });

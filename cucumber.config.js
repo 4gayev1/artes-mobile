@@ -203,7 +203,15 @@ const mobile = {
 
   // false = a new Appium session for every scenario (isolated, slower)
   // true  = one session per worker, the app is restarted between scenarios
-  reuseSession: envBool("REUSE_SESSION", artesConfig.reuseSession, false),
+  // true (default): one Appium session per worker for all scenarios, the app is reset between them
+  // (like a new browser context in Artes, but without starting a new session every time).
+  // Device farms: a new session per scenario, so the farm shows one session per scenario.
+  reuseSession: envBool("REUSE_SESSION", artesConfig.reuseSession, !farm),
+  // between scenarios: "clear" = clear the app data and start it (fresh state, default),
+  // "restart" = only restart the app, "none" = keep the app as the previous scenario left it
+  appReset: String(
+    envString("APP_RESET", artesConfig.appReset, artesConfig.noReset ? "restart" : "clear"),
+  ).toLowerCase(),
   // seconds to wait for an element to show up before an action/assertion fails
   elementTimeout: envNumber("ELEMENT_TIMEOUT", artesConfig.elementTimeout, 15),
   // seconds to wait for Appium to create a session
@@ -276,6 +284,11 @@ module.exports = {
     forceExit: artesConfig.forceExit || false, // Force process.exit() after tests
     strict: artesConfig.strict !== undefined ? artesConfig.strict : true, // Fail on pending steps
     backtrace: artesConfig.backtrace || false, // Show full backtrace for errors
+
+    // Trace of every scenario (steps, screenshots, Appium commands, API calls), like in Artes:
+    // trace keeps the files in ./traces, reportWithTrace attaches them to the Allure report
+    trace: envBool("TRACE", artesConfig.trace, false),
+    reportWithTrace: envBool("REPORT_WITH_TRACE", artesConfig.reportWithTrace, false),
 
     // Filtering and organization
     tags: process.env.RUN_TAGS

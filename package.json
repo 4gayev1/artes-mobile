@@ -1,6 +1,6 @@
 {
   "name": "artes-mobile",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "The simplest way to automate Android, iOS and API tests using Cucumber-style steps and Appium.",
   "main": "index.js",
   "scripts": {
@@ -13,11 +13,11 @@
   "engines": {
     "node": ">=20.19.0"
   },
-    "repository": {
+  "repository": {
     "type": "git",
     "url": "https://github.com/4gayev1/artes-mobile"
   },
-    "bugs": {
+  "bugs": {
     "url": "https://github.com/4gayev1/artes-mobile/issues"
   },
   "homepage": "https://github.com/4gayev1/artes-mobile/blob/main/README.md",
