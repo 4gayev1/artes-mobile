@@ -4,7 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const { execSync } = require("child_process");
 
-const PROJECT_FOLDER = "artes-mobile-tests";
+const PROJECT_FOLDER = "artes-mobile";
 
 function createProject(createYes, noDeps) {
   const projectDir = path.join(process.cwd(), PROJECT_FOLDER);

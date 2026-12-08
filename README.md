@@ -49,8 +49,8 @@ npm install artes-mobile
 Create an example project:
 
 ```bash
-artes-mobile -c          # creates ./artes-mobile-tests
-cd artes-mobile-tests
+artes-mobile -c          # creates ./artes-mobile
+cd artes-mobile
 npx artes-mobile doctor  # check the tools
 npx artes-mobile devices # see your devices
 npx artes-mobile -r      # run the tests and create the report
@@ -63,7 +63,7 @@ searched to the API. Without a connected phone, an emulator is started (and crea
 ### Project structure
 
 ```
-/artes-mobile-tests
+/artes-mobile
   /tests
     /features                (feature files)
     /POMs                    (element files, *.json)
