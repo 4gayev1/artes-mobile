@@ -432,6 +432,9 @@ async function main() {
     console.warn("--live needs --reporterURL, live streaming is off");
   }
 
+  // a live run always ends with its report: zip it and upload it
+  if (liveRun) process.env.ZIP = "true";
+
   const cucumberExitCode = await runTests();
   if (liveRun) liveRun.stop();
 
@@ -479,7 +482,7 @@ async function main() {
   }
 
   try {
-    if (flags.uploadReport || artesConfig.uploadReport) {
+    if (flags.uploadReport || artesConfig.uploadReport || liveRun) {
       await uploadReport({
         reporterURL: reporterURL || artesConfig.reporterURL,
         projectName: projectName || artesConfig.projectName || "Artes Report",
