@@ -369,7 +369,7 @@ npx artes-mobile [options]
 | `--zip` | Zip the report |
 | `--logo`, `--brandName`, `--reportName` | Branding of the report |
 | `--uploadReport`, `--reporterURL`, `--projectName`, `--projectType`, `--reportPath` | Upload to the Artes Reporting System |
-| `--live` | Stream test results to the Artes Reporting System while the run is going (needs `--reporterURL`) | `artes -r --live --uploadReport --reporterURL "https://example.com/api/report"` |
+| `--live` | Stream test results to the Artes Reporting System while the run is going (needs `--reporterURL`). Prints `Live URL: ...` when the run starts | `artes-mobile -r --live --uploadReport --reporterURL "https://example.com/api/report"` |
 
 ### AI bug reporter (`artes-mobile ai --help`)
 
@@ -847,7 +847,7 @@ The run exits with 1 when a scenario fails, or when the success rate is lower th
 | --- | --- | --- |
 | `uploadReport` | `false` | Upload the report after the run |
 | `reporterURL` | `""` | URL of the Artes Reporting System |
-| `live`           | `false`                       | Stream test results to the Artes Reporting System while the run is going. Needs `reporterURL`. |
+| `live`           | `false`                       | Stream test results to the Artes Reporting System while the run is going. Needs `reporterURL`. The console prints the run's `Live URL`. |
 | `projectName` | `"Artes Report"` | Project name in the Reporting System |
 | `projectType` | `"Artes"` | Project type, e.g. `Android`, `iOS`, `API` |
 | `reportName` | `"Artes Report"` | Name of the report |
