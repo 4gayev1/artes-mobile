@@ -5,7 +5,6 @@ const path = require("path");
 const projectPath = process.cwd();
 process.env.ARTES_PROJECT_PATH = projectPath;
 
-// A corporate HTTP(S)_PROXY must never be used to reach the local Appium server.
 for (const key of ["NO_PROXY", "no_proxy"]) {
   const current = (process.env[key] || "").split(",").map((s) => s.trim()).filter(Boolean);
   process.env[key] = [...new Set([...current, "localhost", "127.0.0.1", "::1"])].join(",");
@@ -177,11 +176,7 @@ setEnvValue("MAX_REPORTS", getArgValue("--maxReports"));
 
 /* ------------------------------------------------------------------------ */
 
-/**
- * The OS of the run: --os / "os" in the config, android when nothing is set.
- * Stops when os is not set but the app or simulator setting only fits iOS, so the tester is not
- * surprised by an Android run.
- */
+
 function resolveOs(mobile) {
   const explicit = Boolean(
     process.env.PLATFORM || artesConfig.os || artesConfig.platform,
@@ -189,7 +184,6 @@ function resolveOs(mobile) {
   if (explicit) return mobile.platform;
 
   const { platformOfApp, normalizeApp } = require("./src/helper/controller/appResolver");
-  // An app given on the CLI says more about the wanted OS than the one in the config file
   const cliApp = normalizeApp(
     process.env.APP,
     [process.env.APK, "android"],
@@ -206,7 +200,6 @@ function resolveOs(mobile) {
   return "android";
 }
 
-/** Fails early when an app file does not exist, instead of after the emulator has started. */
 function checkAppFiles(app, platform) {
   const { isAppFile } = require("./src/helper/controller/appResolver");
 
@@ -221,23 +214,19 @@ function checkAppFiles(app, platform) {
   }
 }
 
-/**
- * Finds / starts the device(s) and the Appium server for this run.
- * Returns { devices, stopAppium }.
- */
+
 async function prepareMobile() {
   const { selectDevices } = require("./src/helper/controller/deviceSelector");
   const { startAppium } = require("./src/helper/contextManager/appiumServer");
   const mobile = require("./cucumber.config").mobile;
 
   const platform = resolveOs(mobile);
-  process.env.PLATFORM = platform; // the Cucumber workers use the same OS
+  process.env.PLATFORM = platform; 
 
   if (!["android", "ios"].includes(platform)) {
     throw new Error(`Unknown os "${platform}". Use android or ios.`);
   }
 
-  // Like Artes: API scenarios need nothing. Only prepare a phone when a selected scenario uses one.
   const { planNeedsDevice } = require("./src/helper/controller/stepClassifier");
   const plan = await planNeedsDevice({
     configFile: path.join(__dirname, "cucumber.config.js"),
@@ -253,7 +242,7 @@ async function prepareMobile() {
     return { devices: [], stopAppium: () => {} };
   }
 
-  // Device farm: the phones are in the cloud / lab. No local devices, emulators or Appium server.
+
   if (mobile.farm) {
     const { prepareFarm } = require("./src/helper/farm/farmManager");
     const { moduleConfig } = require("./src/helper/imports/commons");
@@ -266,14 +255,12 @@ async function prepareMobile() {
     });
 
     process.env.ARTES_DEVICES = JSON.stringify(devices);
-    // one worker per farm phone, unless --parallel / parallel says otherwise
     if (!process.env.PARALLEL && !artesConfig.parallel) process.env.PARALLEL = String(devices.length);
     return { devices, stopAppium: () => {} };
   }
 
   checkAppFiles(mobile.app, platform);
 
-  // Appium's Android driver needs ANDROID_HOME / ANDROID_SDK_ROOT: set them when missing (first run)
   if (platform === "android") {
     require("./src/helper/controller/androidEnv").ensureAndroidEnv({
       persistForUser: artesConfig.setupEnv !== false,
@@ -317,7 +304,7 @@ async function prepareMobile() {
 
   process.env.ARTES_DEVICES = JSON.stringify(devices);
 
-  // every Cucumber worker owns one device
+
   const requested = Number(process.env.PARALLEL || artesConfig.parallel || 1);
   if (devices.length > 1 && !process.env.PARALLEL && !artesConfig.parallel) {
     process.env.PARALLEL = String(devices.length);
@@ -328,7 +315,7 @@ async function prepareMobile() {
     process.env.PARALLEL = String(devices.length);
   }
 
-  // The config of this process was built before the devices were known.
+
   delete require.cache[require.resolve("./cucumber.config.js")];
   const refreshed = require("./cucumber.config").mobile;
 
@@ -384,8 +371,8 @@ async function main() {
 
   let stopAppium = () => {};
 
-  // After the run: "started" closes the emulators / simulators this run started (default),
-  // "all" every running one (never real devices), "none" keeps them open.
+
+  
   const closeMode = has("--keepDevices")
     ? "none"
     : getArgValue("--closeDevices") || artesConfig.closeDevices || "started";
@@ -409,7 +396,7 @@ async function main() {
     process.exit(code);
   };
 
-  // Ctrl+C: still close what this run started
+
   process.once("SIGINT", () => finish(130));
 
   try {
@@ -432,7 +419,7 @@ async function main() {
     console.warn("--live needs --reporterURL, live streaming is off");
   }
 
-  // a live run always ends with its report: zip it and upload it
+
   if (liveRun) process.env.ZIP = "true";
 
   const cucumberExitCode = await runTests();
@@ -459,9 +446,7 @@ async function main() {
     return await finish(Number(process.env.EXIT_CODE || (flags.dryRun ? 0 : 1)));
   }
 
-  // Without a required percentage every failed scenario fails the run. The result comes from the
-  // scenario status file: Cucumber's own exit code is not reliable (Node on Windows can crash
-  // while Cucumber shuts down, after every scenario already finished).
+  
   if (testPercentage <= 0) {
     process.env.EXIT_CODE = testCoverage.notPassed > 0 ? "1" : "0";
   }
@@ -470,7 +455,7 @@ async function main() {
   logPomWarnings();
   findDuplicateTestNames();
 
-  // like Artes: the trace files only stay in ./traces with --trace
+
   if (!traceEnabled) {
     fs.rmSync(path.join(projectPath, "traces"), { recursive: true, force: true });
   }
