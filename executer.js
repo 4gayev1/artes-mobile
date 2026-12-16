@@ -397,7 +397,7 @@ async function main() {
     finishing = true;
     stopAppium();
     if (liveRun) {
-      await liveRun.stop();
+      liveRun.stop();
       await liveRun.finish();
     }
     try {
@@ -421,7 +421,7 @@ async function main() {
 
   if (liveEnabled && (reporterURL || artesConfig.reporterURL)) {
     const { startLive } = require("./src/helper/controller/liveReporter");
-    liveRun = await startLive({
+    liveRun = startLive({
       reporterURL: reporterURL || artesConfig.reporterURL,
       projectName: projectName || artesConfig.projectName || "Artes Report",
       projectType: projectType || artesConfig.projectType || "Artes",
@@ -433,7 +433,7 @@ async function main() {
   }
 
   const cucumberExitCode = await runTests();
-  if (liveRun) await liveRun.stop();
+  if (liveRun) liveRun.stop();
 
   const { testCoverageCalculator } = require("./src/helper/controller/testCoverageCalculator");
   const { logPomWarnings } = require("./src/helper/controller/pomCollector");
@@ -486,7 +486,7 @@ async function main() {
         projectType: projectType || artesConfig.projectType || "Artes",
         reportName: getArgValue("--reportName") || artesConfig.reportName || "Artes Report",
         reportPath: reportPath || artesConfig.reportPath || path.join(process.cwd(), "report.zip"),
-        liveRunId: liveRun && liveRun.runId,
+        liveRunId: liveRun ? await liveRun.getRunId() : null,
       });
     }
   } catch (err) {
