@@ -158,6 +158,7 @@ function createProject(createYes, noDeps) {
   // reportName: "Artes Report",  // string - Report name displayed on the summary widget
   // uploadReport: false,          // boolean - Upload report to Artes Reporting System
   // reporterURL: "",              // string  - URL of the Artes Reporting System
+  // live: false,                  // boolean - Stream results to the reporting system while tests run (needs reporterURL)
   // projectName: "Artes Report",  // string  - Name of the project in the Artes Reporting System
   // projectType: "Android",       // string  - Type/category of the project (e.g., Android, iOS, API)
   // reportPath: "./report.zip",   // string  - Path to the report zip file to be uploaded

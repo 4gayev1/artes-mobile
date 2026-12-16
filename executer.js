@@ -62,6 +62,7 @@ const flags = {
   singleFileReport: has("--singleFileReport"),
   zip: has("--zip"),
   uploadReport: has("--uploadReport"),
+  live: has("--live"),
 
   // Mobile
   headless: has("--headless"),
@@ -77,7 +78,8 @@ const flags = {
 };
 
 const reportWithTrace = has("-rwt", "--reportWithTrace") || artesConfig.reportWithTrace;
-const shouldReport = flags.report || artesConfig.report || reportWithTrace;
+const liveEnabled = flags.live || artesConfig.live;
+const shouldReport = flags.report || artesConfig.report || reportWithTrace || liveEnabled;
 const traceEnabled = has("--trace") || artesConfig.trace;
 
 // Reporting & Branding
@@ -388,11 +390,16 @@ async function main() {
     ? "none"
     : getArgValue("--closeDevices") || artesConfig.closeDevices || "started";
 
+  let liveRun = null;
   let finishing = false;
   const finish = async (code) => {
     if (finishing) return;
     finishing = true;
     stopAppium();
+    if (liveRun) {
+      await liveRun.stop();
+      await liveRun.finish();
+    }
     try {
       await require("./src/helper/controller/deviceDiscovery").closeDevices(closeMode);
     } catch (err) {
@@ -412,7 +419,21 @@ async function main() {
     return await finish(1);
   }
 
+  if (liveEnabled && (reporterURL || artesConfig.reporterURL)) {
+    const { startLive } = require("./src/helper/controller/liveReporter");
+    liveRun = await startLive({
+      reporterURL: reporterURL || artesConfig.reporterURL,
+      projectName: projectName || artesConfig.projectName || "Artes Report",
+      projectType: projectType || artesConfig.projectType || "Artes",
+      reportName: getArgValue("--reportName") || artesConfig.reportName || "Artes Report",
+      resultsDir: moduleConfig.allureResultPath,
+    });
+  } else if (liveEnabled) {
+    console.warn("--live needs --reporterURL, live streaming is off");
+  }
+
   const cucumberExitCode = await runTests();
+  if (liveRun) await liveRun.stop();
 
   const { testCoverageCalculator } = require("./src/helper/controller/testCoverageCalculator");
   const { logPomWarnings } = require("./src/helper/controller/pomCollector");
@@ -465,6 +486,7 @@ async function main() {
         projectType: projectType || artesConfig.projectType || "Artes",
         reportName: getArgValue("--reportName") || artesConfig.reportName || "Artes Report",
         reportPath: reportPath || artesConfig.reportPath || path.join(process.cwd(), "report.zip"),
+        liveRunId: liveRun && liveRun.runId,
       });
     }
   } catch (err) {
