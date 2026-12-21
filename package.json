@@ -1,6 +1,6 @@
 {
   "name": "artes-mobile",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "The simplest way to automate Android, iOS and API tests using Cucumber-style steps and Appium.",
   "main": "index.js",
   "scripts": {
